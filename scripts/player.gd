@@ -83,12 +83,33 @@ func _player_move(delta: float) -> void:
 func _chase_puck(delta: float) -> void:
 	if puck == null:
 		return
+	var target_goal_x := 1240.0 if is_in_group("home") else 40.0
+	if has_puck:
+		var goal_dir := Vector2(target_goal_x, 360.0) - global_position
+		velocity = velocity.move_toward(goal_dir.normalized() * SKATE_SPEED * 0.85, SKATE_ACCEL * delta)
+		move_and_slide()
+		if absf(global_position.x - target_goal_x) < 320.0:
+			ai_aim = randf_range(-1.0, 1.0)
+			shoot_puck()
+		else:
+			var opp_group := "away" if is_in_group("home") else "home"
+			for opponent in get_tree().get_nodes_in_group(opp_group):
+				if opponent is ZombieSkater and global_position.distance_to(opponent.global_position) < 70.0:
+					pass_puck()
+					break
+		return
 	var direction := puck.global_position - global_position
 	if direction.length() < 24.0:
 		velocity = velocity.move_toward(Vector2.ZERO, SKATE_ACCEL * delta)
 	else:
 		velocity = velocity.move_toward(direction.normalized() * SKATE_SPEED * 0.85, SKATE_ACCEL * delta)
 	move_and_slide()
+	if check_timer <= 0.0:
+		var opp_group := "away" if is_in_group("home") else "home"
+		for opponent in get_tree().get_nodes_in_group(opp_group):
+			if opponent is ZombieSkater and opponent.has_puck and global_position.distance_to(opponent.global_position) < 64.0:
+				check_opponent()
+				break
 
 func _goalie_move(delta: float) -> void:
 	# Guard the goal mouth: track the puck's height once it is close.
@@ -135,8 +156,8 @@ func shoot_puck() -> void:
 	has_puck = false
 	# Aim with up/down: hold up or down while shooting to pick a corner.
 	# The goalie guards the middle, so corner shots score and central ones don't.
-	var goal_x := 1240.0 if global_position.x < 640.0 else 40.0
-	var aim_y := ai_aim if ai_shooter else Input.get_vector("move_left", "move_right", "move_up", "move_down", STICK_DEADZONE).y
+	var goal_x := 1240.0 if is_in_group("home") else 40.0
+	var aim_y := ai_aim if (ai_shooter or ai_chase) else Input.get_vector("move_left", "move_right", "move_up", "move_down", STICK_DEADZONE).y
 	var target := Vector2(goal_x, 360.0 + aim_y * 50.0)
 	var direction := (target - global_position).normalized()
 	puck.freeze = false
