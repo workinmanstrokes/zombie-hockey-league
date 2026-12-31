@@ -58,6 +58,7 @@ func _ready() -> void:
 			away_skaters.append(node)
 	for skater in away_skaters:
 		skater.ai_chase = true
+	_assign_goalies()
 	_set_active_skater(home_skaters[0])
 	_update_hud()
 
@@ -139,6 +140,7 @@ func _reset_after_goal() -> void:
 		puck.freeze = false
 		puck.global_position = Vector2(640, 360)
 		puck.linear_velocity = Vector2.ZERO
+	_assign_goalies()
 	_set_active_skater(home_skaters[0])
 	home_skaters[0].has_puck = true
 
@@ -230,10 +232,20 @@ func _clear_shootout_roles() -> void:
 		skater.ai_shooter = false
 		skater.ai_chase = false
 
+func _assign_goalies() -> void:
+	if home_skaters.size() >= 3:
+		home_skaters[2].goalie = true
+		home_skaters[2].global_position = HOME_GOALIE_SPAWN
+	if away_skaters.size() >= 3:
+		away_skaters[2].goalie = true
+		away_skaters[2].ai_chase = false
+		away_skaters[2].global_position = AWAY_GOALIE_SPAWN
+
 func _end_match() -> void:
 	match_over = true
 	_clear_shootout_roles()
-	var winner := "HOME WINS" if home_score > away_score else "AWAY WINS"
+	var home_won := (shootout_home > shootout_away) if shootout else (home_score > away_score)
+	var winner := "HOME WINS" if home_won else "AWAY WINS"
 	var detail := "Shootout %d — %d" % [shootout_home, shootout_away] if shootout else "Final whistle"
 	result_label.text = "%s  %d — %d  (%s) — R to restart" % [winner, home_score, away_score, detail]
 	clock_label.text = "%s  %d — %d" % [winner, home_score, away_score]
@@ -258,8 +270,12 @@ func _set_active_skater(skater: ZombieSkater) -> void:
 func switch_active_skater() -> void:
 	if shootout or match_over or home_skaters.size() < 2:
 		return
-	var next_index := (home_skaters.find(active_skater) + 1) % home_skaters.size()
-	_set_active_skater(home_skaters[next_index])
+	var start_index := home_skaters.find(active_skater)
+	for offset in range(1, home_skaters.size()):
+		var candidate := home_skaters[(start_index + offset) % home_skaters.size()]
+		if not candidate.goalie:
+			_set_active_skater(candidate)
+			return
 
 func _keep_puck_in_rink() -> void:
 	if puck == null or puck.freeze:
